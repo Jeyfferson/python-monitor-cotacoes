@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Monitor de Cotações</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; background: #0f172a; color: #e2e8f0; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    button { background: #22c55e; color: #052e16; border: 0; padding: .7rem 1.1rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1.25rem; font-size: .92rem; }
+    th, td { padding: .6rem; border-bottom: 1px solid #1e293b; text-align: left; }
+    .alerta { color: #f87171; font-weight: 700; }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <h1 style="margin:0">Monitor de Cotações</h1>
+      <small>Alerta USD: R$ {{ "%.2f"|format(alerta_usd) }} · <a href="/api/export.csv">Baixar CSV</a></small>
+    </div>
+    <button id="btnScan" type="button">Escanear cotações</button>
+  </div>
+  <p id="status"></p>
+  <table>
+    <thead><tr><th>Par</th><th>Valor (BRL)</th><th>Data/Hora</th></tr></thead>
+    <tbody id="tbody">
+      {% for item in historico %}
+      <tr>
+        <td>{{ item.par }}</td>
+        <td class="{{ 'alerta' if item.par == 'USDBRL' and item.valor >= alerta_usd else '' }}">{{ "%.4f"|format(item.valor) }}</td>
+        <td>{{ item.registrado_em }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <script>
+    const btn = document.getElementById("btnScan");
+    const statusEl = document.getElementById("status");
+    const tbody = document.getElementById("tbody");
+    const alertaUsd = {{ alerta_usd }};
+
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      statusEl.textContent = "Escaneando...";
+      try {
+        const res = await fetch("/api/scan", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.erro || "Falha ao escanear");
+        tbody.innerHTML = data.historico.map(r => `
+          <tr>
+            <td>${r.par}</td>
+            <td class="${r.par === "USDBRL" && r.valor >= alertaUsd ? "alerta" : ""}">${Number(r.valor).toFixed(4)}</td>
+            <td>${r.registrado_em}</td>
+          </tr>
+        `).join("");
+        statusEl.textContent = "Cotações atualizadas.";
+      } catch (e) {
+        statusEl.textContent = "Erro: " + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
